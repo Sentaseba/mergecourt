@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MergeCourt — An Escrow Court for Open-Source Bounties</title>
+<meta name="description" content="MergeCourt is a GenLayer Intelligent Contract that judges whether a GitHub pull request really merged and records a validator-consensus verdict on-chain, so a bounty escrow can release without trusting the payer to certify the trigger.">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<style>
+  :root{
+    --purple:#3B2A6D;
+    --purple-dark:#2A1D4E;
+    --ink:#1c1830;
+    --muted:#5d5878;
+    --line:#e4e0f2;
+    --bg:#ffffff;
+    --panel:#faf9fd;
+    --ok:#0e7a3d;
+    --ok-bg:#e7f6ec;
+    --bad:#b3261e;
+    --bad-bg:#fdecea;
+    --wait:#8a6d00;
+    --wait-bg:#fdf6e0;
+    --holo:linear-gradient(100deg,#b8f1ff 0%,#d9c6ff 28%,#ffc7e3 55%,#c9ffd9 80%,#b8f1ff 100%);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.55}
+  a{color:var(--purple);text-decoration:underline;text-underline-offset:2px}
+  .holo-bar{height:6px;background:var(--holo)}
+  .wrap{max-width:880px;margin:0 auto;padding:0 20px 64px}
+  header{display:flex;align-items:center;gap:16px;padding:28px 0 8px}
+  header img{width:64px;height:64px;border-radius:14px}
+  header h1{margin:0;font-size:30px;color:var(--purple-dark);letter-spacing:.2px}
+  header p{margin:2px 0 0;color:var(--muted);font-size:15px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin-top:22px}
+  .card h2{margin:0 0 10px;font-size:19px;color:var(--purple-dark)}
+  .card p{margin:8px 0}
+  .verdict-kinds{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+  .chip{font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:#fff}
+  .chip.ok{color:var(--ok);background:var(--ok-bg);border-color:#bfe6cc}
+  .chip.bad{color:var(--bad);background:var(--bad-bg);border-color:#f3c2be}
+  .chip.wait{color:var(--wait);background:var(--wait-bg);border-color:#eee0a8}
+  label{display:block;font-weight:600;font-size:14px;margin:16px 0 6px}
+  input[type=text],input[type=number]{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#fff;color:var(--ink)}
+  input:focus{outline:2px solid var(--purple);outline-offset:1px}
+  .hint{font-size:13px;color:var(--muted);margin-top:5px}
+  .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;align-items:center}
+  button{cursor:pointer;border:0;border-radius:10px;padding:11px 18px;font-size:15px;font-weight:600}
+  button.primary{background:var(--purple);color:#fff}
+  button.primary:hover{background:var(--purple-dark)}
+  button.ghost{background:#fff;color:var(--purple);border:1px solid var(--purple)}
+  button[disabled]{opacity:.55;cursor:not-allowed}
+  .linklike{background:none;border:0;color:var(--purple);text-decoration:underline;font-size:14px;padding:0;font-weight:500}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;word-break:break-all}
+  .status{margin-top:18px;border-top:1px dashed var(--line);padding-top:16px;display:none}
+  .steps{list-style:none;margin:0;padding:0}
+  .steps li{padding:6px 0 6px 30px;position:relative;color:var(--muted);font-size:15px}
+  .steps li::before{content:"○";position:absolute;left:4px;top:6px;font-size:14px}
+  .steps li.active{color:var(--ink);font-weight:600}
+  .steps li.active::before{content:"◐";color:var(--purple)}
+  .steps li.done{color:var(--ink)}
+  .steps li.done::before{content:"●";color:var(--ok)}
+  .steps li.failed{color:var(--bad)}
+  .steps li.failed::before{content:"●";color:var(--bad)}
+  .note{font-size:13px;color:var(--muted)}
+  .error{display:none;margin-top:16px;background:var(--bad-bg);color:var(--bad);border:1px solid #f3c2be;border-radius:10px;padding:12px 14px;font-size:14px}
+  .verdict{display:none;margin-top:18px;border-radius:12px;padding:18px 20px;border:1px solid var(--line);background:#fff}
+  .verdict.show{display:block}
+  .verdict .big{font-size:21px;font-weight:700;margin:0 0 4px}
+  .verdict.ok{border-color:#bfe6cc;background:var(--ok-bg)}
+  .verdict.ok .big{color:var(--ok)}
+  .verdict.bad{border-color:#f3c2be;background:var(--bad-bg)}
+  .verdict.bad .big{color:var(--bad)}
+  .verdict.wait{border-color:#eee0a8;background:var(--wait-bg)}
+  .verdict.wait .big{color:var(--wait)}
+  table.facts{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+  table.facts td{padding:5px 8px 5px 0;vertical-align:top;border-bottom:1px solid rgba(0,0,0,.06)}
+  table.facts td.k{color:var(--muted);white-space:nowrap;width:170px}
+  footer{margin-top:34px;font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:16px}
+  .walletbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+  #sdkError{display:none}
+</style>
+</head>
+<body>
+<div class="holo-bar"></div>
+<div class="wrap">
+  <header>
+    <img src="logo.svg" alt="MergeCourt logo">
+    <div>
+      <h1>MergeCourt</h1>
+      <p>An escrow court for open-source bounties — on GenLayer Studionet.</p>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2>What is this?</h2>
+    <p>
+      A bounty escrow pays when a pull request merges — but today the party holding the money
+      (or a centralized platform) is also the one who certifies "yes, it merged". MergeCourt
+      removes that party. Give it a GitHub pull request, and the Intelligent Contract reads the
+      PR's <em>live</em> state from GitHub's public API, reduces it to one verdict — and GenLayer's
+      validators must independently re-fetch and agree on the reduced facts, under the
+      Equivalence Principle, before anything is written on-chain:
+    </p>
+    <div class="verdict-kinds">
+      <span class="chip ok">MERGED — release the bounty</span>
+      <span class="chip bad">CLOSED_UNMERGED — refund / re-open</span>
+      <span class="chip wait">OPEN — wait, re-judge later</span>
+      <span class="chip wait">NOT_FOUND — no such public PR</span>
+    </div>
+    <p>
+      The stored verdict is a public, queryable judgment with its evidence: author, base branch,
+      merge commit SHA and merge time. An escrow can gate release on
+      <span class="mono">get_verdict(...) == MERGED</span> — no trusted certifier in between.
+      This only works because GenLayer validators can fetch live web data and reach consensus
+      over it; a deterministic chain cannot read GitHub, and a single oracle would just move
+      the trust problem, not remove it.
+    </p>
+    <p class="note">Studionet is a sandbox network — judging costs test GEN only, never real funds.</p>
+  </section>
+
+  <section class="card">
+    <h2>Ask the court</h2>
+    <p class="note" style="margin-top:0">
+      Contract:
+      <a class="mono" href="https://explorer-studio.genlayer.com/address/0xd85049a2d2059c618652fD0E1AEB03B61E502479" target="_blank" rel="noopener">0xd85049a2d2059c618652fD0E1AEB03B61E502479</a>
+      · Judgments recorded so far: <strong id="totalJudgments">…</strong>
+    </p>
+    <label for="owner">Repository owner</label>
+    <input type="text" id="owner" placeholder="e.g. python" autocomplete="off" spellcheck="false">
+    <label for="repo">Repository name</label>
+    <input type="text" id="repo" placeholder="e.g. cpython" autocomplete="off" spellcheck="false">
+    <label for="number">Pull request number</label>
+    <input type="number" id="number" placeholder="e.g. 1" min="1" step="1">
+    <div class="hint"><button type="button" class="linklike" id="fillSample">Fill in the sample PR</button>
+      (python/cpython #1 — merged 2017, already judged on-chain: expect MERGED).</div>
+    <div class="row">
+      <button type="button" class="ghost" id="lookupBtn">Look up existing verdict</button>
+      <button type="button" class="primary" id="judgeBtn">Judge this pull request</button>
+    </div>
+    <div class="hint">Looking up is a free read — no wallet needed. Judging asks the validators to rule
+      (or re-rule, refreshing an OPEN verdict) and needs a wallet on GenLayer Studionet.</div>
+    <div class="walletbar">
+      <button type="button" class="ghost" id="connectBtn">Connect wallet</button>
+      <span class="note" id="walletState">Wallet not connected — needed only for judging.</span>
+    </div>
+    <div class="error" id="errorBox"></div>
+    <div class="status" id="statusBox">
+      <ol class="steps">
+        <li id="stepWallet">Wallet connected</li>
+        <li id="stepSubmit">Judgment transaction submitted</li>
+        <li id="stepConsensus">Validators reaching consensus — <span id="txStatusName">…</span></li>
+        <li id="stepVerdict">Verdict recorded on-chain</li>
+      </ol>
+      <p class="note" id="txLine" style="display:none">Transaction:
+        <a class="mono" id="txLink" href="#" target="_blank" rel="noopener"></a></p>
+      <p class="note" id="statusNote"></p>
+    </div>
+    <div class="verdict" id="verdictBox">
+      <p class="big" id="verdictTitle"></p>
+      <p class="note" id="verdictSub" style="margin:0"></p>
+      <table class="facts" id="verdictFacts"></table>
+    </div>
+  </section>
+
+  <footer>
+    MergeCourt · Built by RORO (@Sentaseba) · Network: GenLayer Studionet (chain 61999) ·
+    Data: GitHub public REST API (keyless for public repos) · No LLM anywhere in the verdict path.
+  </footer>
+</div>
+
+<script type="module">
+// MergeCourt frontend — talks to the deployed Intelligent Contract
+// 0xd85049a2d2059c618652fD0E1AEB03B61E502479 on GenLayer Studionet (61999)
+// via the official genlayer-js SDK v2.2.0 (jsDelivr CDN), two-client pattern.
+//   judge_pull_request(owner, repo, number: u256) -> str  [write]
+//   get_verdict(owner, repo, number: u256) -> str         [view]
+//   get_total_judgments() -> u256                         [view]
+const CONTRACT = "0xd85049a2d2059c618652fD0E1AEB03B61E502479";
+const EXPLORER = "https://explorer-studio.genlayer.com";
+const SDK_URL = "https://cdn.jsdelivr.net/npm/genlayer-js@2.2.0/+esm";
+const $ = (id) => document.getElementById(id);
+const els = { total:$("totalJudgments"), owner:$("owner"), repo:$("repo"), number:$("number"),
+  lookup:$("lookupBtn"), judge:$("judgeBtn"), connect:$("connectBtn"), walletState:$("walletState"),
+  error:$("errorBox"), status:$("statusBox"), txStatusName:$("txStatusName"), txLine:$("txLine"),
+  txLink:$("txLink"), statusNote:$("statusNote"), verdict:$("verdictBox"),
+  verdictTitle:$("verdictTitle"), verdictSub:$("verdictSub"), verdictFacts:$("verdictFacts"),
+  steps:{ wallet:$("stepWallet"), submit:$("stepSubmit"), consensus:$("stepConsensus"), verdict:$("stepVerdict") } };
+let createClient=null, studionet=null, readClient=null, writeClient=null, account=null;
+const showError=(m)=>{els.error.textContent=m;els.error.style.display="block";};
+const clearError=()=>{els.error.style.display="none";};
+const setStep=(el,s)=>{el.className=s||"";};
+const STATUS_BY_NUMBER=["UNINITIALIZED","PENDING","PROPOSING","COMMITTING","REVEALING","ACCEPTED","UNDETERMINED","FINALIZED","CANCELED","APPEAL_REVEALING","APPEAL_COMMITTING","VALIDATORS_TIMEOUT","LEADER_TIMEOUT","LEADER_REVEALING"];
+const statusNameOf=(tx)=>!tx?null:(typeof tx.statusName==="string"?tx.statusName:typeof tx.status==="string"?tx.status:typeof tx.status==="number"?STATUS_BY_NUMBER[tx.status]||null:null);
+const LABELS={
+  MERGED:{cls:"ok",title:"Merged",sub:"The court ruled this pull request was merged. A bounty escrow may release."},
+  CLOSED_UNMERGED:{cls:"bad",title:"Closed unmerged",sub:"The court ruled this pull request was closed without merging. Refund or re-open the bounty."},
+  OPEN:{cls:"wait",title:"Open",sub:"Still open. Judge again after it merges or closes — re-judging refreshes the stored verdict."},
+  NOT_FOUND:{cls:"wait",title:"Not found",sub:"No such public pull request (unknown or private). This proves nothing about the work."}};
+function inputs(){
+  const owner=els.owner.value.trim(), repo=els.repo.value.trim(), n=Number(els.number.value);
+  if(!/^[A-Za-z0-9_.-]+$/.test(owner)||!/^[A-Za-z0-9_.-]+$/.test(repo)){showError("Owner and repo must be plain GitHub names.");return null;}
+  if(!Number.isInteger(n)||n<=0){showError("PR number must be a positive whole number.");return null;}
+  return {owner,repo,n};
+}
+function renderVerdict(r){
+  const v=LABELS[r.verdict]||{cls:"wait",title:r.verdict||"Unknown",sub:""};
+  els.verdict.className="verdict show "+v.cls;
+  els.verdictTitle.textContent=v.title+(r.verdict?"  ·  "+r.verdict:"");
+  els.verdictSub.textContent=v.sub;
+  const rows=[]; const row=(k,val,mono=true)=>{if(val===undefined||val===null||val==="")return;
+    rows.push(`<tr><td class="k">${k}</td><td class="${mono?"mono":""}">${val}</td></tr>`);};
+  row("Pull request", r.repo+" #"+r.number, false);
+  row("Title", r.title, false);
+  row("Author", r.author, false);
+  row("Base branch", r.base_ref, false);
+  row("Merged at", r.merged_at, false);
+  row("Merge commit", r.merge_commit_sha);
+  if(r.html_url) row("GitHub", `<a href="${r.html_url}" target="_blank" rel="noopener">${r.html_url}</a>`);
+  row("Judged by", r.judged_by);
+  if(r.judged_at) row("Judged at", new Date(Number(r.judged_at)*1000).toLocaleString(), false);
+  els.verdictFacts.innerHTML=rows.join("");
+}
+const parseRecord=(raw)=>typeof raw==="string"?JSON.parse(raw):raw;
+async function refreshTotal(){
+  try{ els.total.textContent=String(await readClient.readContract({address:CONTRACT,functionName:"get_total_judgments",args:[]})); }
+  catch(e){ els.total.textContent="unavailable"; }
+}
+async function lookup(){
+  clearError(); const i=inputs(); if(!i) return;
+  els.lookup.disabled=true;
+  try{
+    const raw=await readClient.readContract({address:CONTRACT,functionName:"get_verdict",args:[i.owner,i.repo,BigInt(i.n)]});
+    renderVerdict(parseRecord(raw));
+  }catch(e){ els.verdict.className="verdict"; showError("No verdict recorded for this pull request yet. Judge it to ask the court for a ruling."); }
+  finally{ els.lookup.disabled=false; }
+}
+async function connectWallet(){
+  clearError();
+  if(!window.ethereum){ showError("No EVM wallet found in this browser. Install or enable a wallet (e.g. MetaMask or OKX Wallet) to judge. Looking up works without one."); return; }
+  try{
+    const accounts=await window.ethereum.request({method:"eth_requestAccounts"});
+    account=accounts&&accounts[0]; if(!account) throw new Error("The wallet returned no account.");
+    writeClient=createClient({chain:studionet,account,provider:window.ethereum});
+    await writeClient.connect("studionet");
+    els.walletState.textContent="Connected: "+account+" · GenLayer Studionet (61999)";
+    setStep(els.steps.wallet,"done");
+  }catch(e){ showError("Wallet connection failed: "+(e.shortMessage||e.message||e)); }
+}
+const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+async function judge(){
+  clearError(); const i=inputs(); if(!i) return;
+  if(!writeClient) await connectWallet();
+  if(!writeClient) return;
+  els.judge.disabled=true; els.verdict.className="verdict"; els.status.style.display="block";
+  setStep(els.steps.submit,"active"); setStep(els.steps.consensus,""); setStep(els.steps.verdict,"");
+  els.statusNote.textContent="Waiting for the wallet to sign the judgment transaction…";
+  els.txLine.style.display="none";
+  let txHash;
+  try{
+    const res=await writeClient.writeContract({address:CONTRACT,functionName:"judge_pull_request",
+      args:[i.owner,i.repo,BigInt(i.n)],value:BigInt(0)});
+    txHash=typeof res==="string"?res:(res&&(res.hash||res.transactionHash))||null;
+    if(!txHash) throw new Error("The wallet did not return a transaction hash.");
+  }catch(e){ setStep(els.steps.submit,"failed"); els.statusNote.textContent="";
+    showError("Judgment transaction was not submitted: "+(e.shortMessage||e.message||e));
+    els.judge.disabled=false; return; }
+  setStep(els.steps.submit,"done");
+  els.txLink.textContent=txHash; els.txLink.href=EXPLORER+"/tx/"+txHash; els.txLine.style.display="block";
+  setStep(els.steps.consensus,"active");
+  els.statusNote.textContent="The leader validator is fetching the live GitHub PR state; the other validators are independently re-fetching and checking the reduced facts (Equivalence Principle). This can take a few minutes.";
+  const deadline=Date.now()+12*60*1000; let decided=false;
+  while(Date.now()<deadline){
+    await sleep(4000); let name=null;
+    try{ name=statusNameOf(await readClient.getTransaction({hash:txHash})); }catch(e){}
+    if(name) els.txStatusName.textContent=name;
+    if(name==="CANCELED"){ setStep(els.steps.consensus,"failed"); els.statusNote.textContent="";
+      showError("The transaction was canceled by consensus. Nothing was recorded — you can judge again.");
+      els.judge.disabled=false; return; }
+    if(name==="ACCEPTED"||name==="FINALIZED"){ decided=true; break; }
+  }
+  if(!decided){ setStep(els.steps.consensus,"");
+    els.statusNote.textContent="Consensus is taking longer than this page will wait. Look the verdict up in a few minutes.";
+    els.judge.disabled=false; return; }
+  try{
+    const raw=await readClient.readContract({address:CONTRACT,functionName:"get_verdict",args:[i.owner,i.repo,BigInt(i.n)]});
+    renderVerdict(parseRecord(raw));
+    setStep(els.steps.consensus,"done"); setStep(els.steps.verdict,"done");
+    els.statusNote.textContent="The ruling below is the record stored on-chain by validator consensus.";
+    refreshTotal();
+  }catch(e){ setStep(els.steps.consensus,"done");
+    els.statusNote.textContent="Consensus was reached, but the stored verdict could not be read back just now. Use lookup."; }
+  els.judge.disabled=false;
+}
+async function init(){
+  try{ const sdk=await import(SDK_URL); createClient=sdk.createClient; studionet=sdk.chains.studionet; }
+  catch(e){ showError("Could not load the official genlayer-js SDK from the CDN (cdn.jsdelivr.net). Check your connection and reload."); return; }
+  readClient=createClient({chain:studionet});
+  refreshTotal();
+  $("fillSample").addEventListener("click",()=>{els.owner.value="python";els.repo.value="cpython";els.number.value="1";});
+  els.lookup.addEventListener("click",lookup);
+  els.judge.addEventListener("click",judge);
+  els.connect.addEventListener("click",connectWallet);
+}
+init();
+</script>
+</body>
+</html>
