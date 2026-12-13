@@ -1,6 +1,8 @@
 # MergeCourt — an escrow court for open-source bounties
 
 **Contract (GenLayer Studionet, chain 61999):** `0xd85049a2d2059c618652fD0E1AEB03B61E502479`
+**Live demo:** https://sentaseba.github.io/mergecourt/
+**Repo:** https://github.com/Sentaseba/mergecourt
 **Explorer:** https://explorer-studio.genlayer.com/address/0xd85049a2d2059c618652fD0E1AEB03B61E502479
 **Deploy tx:** `0x886f9d20f619fe4e28632ce0c9004ac6d3b8e5e37355b572e504e60d0c7949d2` (ACCEPTED)
 
